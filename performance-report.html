@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест производительности User Search API</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            font-weight: 300;
+        }
+        .content {
+            padding: 40px;
+        }
+        .section {
+            margin-bottom: 40px;
+            padding: 30px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 5px solid #3498db;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin: 20px 0;
+        }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .metric-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            border-left: 4px solid #e74c3c;
+        }
+        .improvement {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+        }
+        .improvement h3 {
+            color: #155724;
+            margin-top: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 Тест производительности User Search API</h1>
+            <p>Сравнение производительности с индексами и без них</p>
+        </div>
+        
+        <div class="content">
+            <div class="section">
+                <h2>📊 Сравнение Latency</h2>
+                <div class="chart-container">
+                    <canvas id="latencyChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>📊 Сравнение Throughput</h2>
+                <div class="chart-container">
+                    <canvas id="throughputChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>⚡ Анализ производительности запросов (EXPLAIN)</h2>
+                <div class="chart-container">
+                    <canvas id="explainChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="section">
+                <h2>🔍 Анализ планов выполнения запросов</h2>
+                
+                <div class="improvement">
+                    <h3>📝 Примеры запросов:</h3>
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 15px 0;">
+                        <h4>SQL запрос:</h4>
+                        <pre style="background: #2c3e50; color: #ecf0f1; padding: 10px; border-radius: 5px; overflow-x: auto;"><code>SELECT id, first_name, last_name, birth_date, city 
+FROM users 
+WHERE first_name LIKE 'Александр' 
+  AND last_name LIKE 'Абрамов' 
+ORDER BY id;</code></pre>
+                    </div>
+                    
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 15px 0;">
+                        <h4>EXPLAIN ANALYZE - С индексом:</h4>
+                        <pre style="background: #2c3e50; color: #ecf0f1; padding: 10px; border-radius: 5px; overflow-x: auto; font-size: 12px;"><code>                                                             QUERY PLAN                                                             
+------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=8.46..8.47 rows=1 width=55) (actual time=0.096..0.096 rows=0 loops=1)
+   Sort Key: id
+   Sort Method: quicksort  Memory: 25kB
+   ->  Index Scan using idx_users_name_search on users  (cost=0.42..8.45 rows=1 width=55) (actual time=0.037..0.037 rows=0 loops=1)
+         Index Cond: (((first_name)::text = 'Александр'::text) AND ((last_name)::text = 'Абрамов'::text))
+         Filter: (((first_name)::text ~~ 'Александр'::text) AND ((last_name)::text ~~ 'Абрамов'::text))
+ Planning Time: 1.059 ms
+ Execution Time: 0.155 ms</code></pre>
+                    </div>
+                    
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 15px 0;">
+                        <h4>EXPLAIN ANALYZE - Без индекса:</h4>
+                        <pre style="background: #2c3e50; color: #ecf0f1; padding: 10px; border-radius: 5px; overflow-x: auto; font-size: 12px;"><code>                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=29133.68..29133.68 rows=1 width=55) (actual time=24.799..28.031 rows=0 loops=1)
+   Sort Key: id
+   Sort Method: quicksort  Memory: 25kB
+   ->  Gather  (cost=1000.00..29133.67 rows=1 width=55) (actual time=24.769..28.001 rows=0 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         ->  Parallel Seq Scan on users  (cost=0.00..28133.57 rows=1 width=55) (actual time=21.710..21.711 rows=0 loops=3)
+               Filter: (((first_name)::text ~~ 'Александр'::text) AND ((last_name)::text ~~ 'Абрамов'::text))
+               Rows Removed by Filter: 333310
+ Planning Time: 0.646 ms
+ Execution Time: 28.096 ms</code></pre>
+                    </div>
+                </div>
+                
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <h3>📊 С индексом (Index Scan)</h3>
+                        <ul>
+                            <li><strong>Тип сканирования:</strong> Index Scan using idx_users_name_search</li>
+                            <li><strong>Строк обработано:</strong> 0 (только нужные)</li>
+                            <li><strong>Время выполнения:</strong> 0.155ms</li>
+                            <li><strong>Время планирования:</strong> 1.059ms</li>
+                            <li><strong>Стоимость:</strong> 8.46..8.47</li>
+                        </ul>
+                    </div>
+                    <div class="metric-card">
+                        <h3>📊 Без индекса (Parallel Seq Scan)</h3>
+                        <ul>
+                            <li><strong>Тип сканирования:</strong> Parallel Seq Scan</li>
+                            <li><strong>Строк обработано:</strong> 333,310 (все записи)</li>
+                            <li><strong>Время выполнения:</strong> 28.096ms</li>
+                            <li><strong>Время планирования:</strong> 0.646ms</li>
+                            <li><strong>Стоимость:</strong> 29,133.68..29,133.68</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="improvement">
+                    <h3>⚡ Результат анализа:</h3>
+                    <ul>
+                        <li><strong>Ускорение:</strong> 181x (28.096ms → 0.155ms)</li>
+                        <li><strong>Строк обработано:</strong> 333,310 → 0 (100% эффективность)</li>
+                        <li><strong>Стоимость запроса:</strong> 3,445x меньше с индексом</li>
+                        <li><strong>Тип сканирования:</strong> Index Scan vs Parallel Seq Scan</li>
+                    </ul>
+                </div>
+                
+                <div class="improvement">
+                    <h3>🎯 Обоснование выбора индекса:</h3>
+                    <div style="background: #e8f5e8; padding: 15px; border-radius: 8px; margin: 15px 0; border-left: 4px solid #27ae60;">
+                        <h4>📋 Анализ запроса:</h4>
+                        <ul>
+                            <li><strong>Условие поиска:</strong> <code>WHERE first_name LIKE 'value' AND last_name LIKE 'value'</code></li>
+                            <li><strong>Точный поиск:</strong> Используется точное совпадение (без <code>%</code> в начале)</li>
+                            <li><strong>Составное условие:</strong> Поиск по двум полям одновременно</li>
+                            <li><strong>Сортировка:</strong> <code>ORDER BY id</code></li>
+                        </ul>
+                    </div>
+                    
+                    <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin: 15px 0; border-left: 4px solid #ffc107;">
+                        <h4>🔍 Выбранный индекс:</h4>
+                        <pre style="background: #2c3e50; color: #ecf0f1; padding: 10px; border-radius: 5px; overflow-x: auto;"><code>CREATE INDEX idx_users_name_search ON users(first_name, last_name);</code></pre>
+                        
+                        <h4>✅ Обоснование выбора:</h4>
+                        <ul>
+                            <li><strong>B-tree индекс:</strong> Оптимален для точного поиска по равенству (<code>=</code>, <code>LIKE 'value'</code>)</li>
+                            <li><strong>Составной индекс:</strong> Покрывает оба поля в условии <code>WHERE</code></li>
+                            <li><strong>Порядок полей:</strong> <code>(first_name, last_name)</code> - соответствует порядку в запросе</li>
+                            <li><strong>Эффективность:</strong> Позволяет использовать Index Scan вместо полного сканирования</li>
+                        </ul>
+                    </div>
+                    
+                    <div style="background: #f8d7da; padding: 15px; border-radius: 8px; margin: 15px 0; border-left: 4px solid #dc3545;">
+                        <h4>❌ Альтернативы (почему не подошли):</h4>
+                        <ul>
+                            <li><strong>Отдельные индексы:</strong> <code>(first_name)</code> + <code>(last_name)</code> - менее эффективны для составных условий</li>
+                            <li><strong>GIN индекс:</strong> Избыточен для точного поиска, подходит для полнотекстового поиска</li>
+                            <li><strong>Hash индекс:</strong> Не поддерживает сортировку и диапазонные запросы</li>
+                            <li><strong>Порядок полей:</strong> <code>(last_name, first_name)</code> - менее эффективен для данного запроса</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const concurrencyLevels = [1,10,50,100];
+        const withoutIndexes = {"1":{"successful":1,"failed":0,"successRate":100,"throughput":19.230769230769234,"avgLatency":52,"minLatency":52,"maxLatency":52,"duration":52},"10":{"successful":10,"failed":0,"successRate":100,"throughput":98.0392156862745,"avgLatency":79.6,"minLatency":43,"maxLatency":98,"duration":102},"50":{"successful":50,"failed":0,"successRate":100,"throughput":140.84507042253523,"avgLatency":237.68,"minLatency":56,"maxLatency":348,"duration":355},"100":{"successful":100,"failed":0,"successRate":100,"throughput":153.37423312883436,"avgLatency":429.66,"minLatency":117,"maxLatency":639,"duration":652}};
+        const withIndexes = {"1":{"successful":1,"failed":0,"successRate":100,"throughput":166.66666666666666,"avgLatency":5,"minLatency":5,"maxLatency":5,"duration":6},"10":{"successful":10,"failed":0,"successRate":100,"throughput":833.3333333333334,"avgLatency":9,"minLatency":7,"maxLatency":10,"duration":12},"50":{"successful":50,"failed":0,"successRate":100,"throughput":1162.7906976744187,"avgLatency":31.02,"minLatency":23,"maxLatency":38,"duration":43},"100":{"successful":100,"failed":0,"successRate":100,"throughput":1298.7012987012986,"avgLatency":53.64,"minLatency":33,"maxLatency":67,"duration":77}};
+        
+        // График Latency
+        const latencyCtx = document.getElementById('latencyChart').getContext('2d');
+        new Chart(latencyCtx, {
+            type: 'line',
+            data: {
+                labels: concurrencyLevels.map(c => c + ' запросов'),
+                datasets: [{
+                    label: 'БЕЗ индексов',
+                    data: concurrencyLevels.map(c => withoutIndexes[c]?.avgLatency || 0),
+                    borderColor: '#e74c3c',
+                    backgroundColor: 'rgba(231, 76, 60, 0.1)',
+                    tension: 0.4,
+                    pointRadius: 6
+                }, {
+                    label: 'С индексами',
+                    data: concurrencyLevels.map(c => withIndexes[c]?.avgLatency || 0),
+                    borderColor: '#27ae60',
+                    backgroundColor: 'rgba(39, 174, 96, 0.1)',
+                    tension: 0.4,
+                    pointRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: { display: true, text: 'Сравнение Latency (мс)', font: { size: 16, weight: 'bold' } }
+                },
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'Latency (мс)' } },
+                    x: { title: { display: true, text: 'Количество одновременных запросов' } }
+                }
+            }
+        });
+        
+        // График Throughput
+        const throughputCtx = document.getElementById('throughputChart').getContext('2d');
+        new Chart(throughputCtx, {
+            type: 'bar',
+            data: {
+                labels: concurrencyLevels.map(c => c + ' запросов'),
+                datasets: [{
+                    label: 'БЕЗ индексов',
+                    data: concurrencyLevels.map(c => withoutIndexes[c]?.throughput || 0),
+                    backgroundColor: 'rgba(231, 76, 60, 0.8)'
+                }, {
+                    label: 'С индексами',
+                    data: concurrencyLevels.map(c => withIndexes[c]?.throughput || 0),
+                    backgroundColor: 'rgba(39, 174, 96, 0.8)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: { display: true, text: 'Сравнение Throughput (req/s)', font: { size: 16, weight: 'bold' } }
+                },
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'Throughput (req/s)' } },
+                    x: { title: { display: true, text: 'Количество одновременных запросов' } }
+                }
+            }
+        });
+        
+        // График анализа EXPLAIN
+        const explainCtx = document.getElementById('explainChart').getContext('2d');
+        new Chart(explainCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Время выполнения (мс)', 'Строк обработано', 'Стоимость запроса'],
+                datasets: [{
+                    label: 'БЕЗ индекса (Parallel Seq Scan)',
+                    data: [28.096, 333310, 29133.68],
+                    backgroundColor: 'rgba(231, 76, 60, 0.8)'
+                }, {
+                    label: 'С индексом (Index Scan)',
+                    data: [0.155, 0, 8.46],
+                    backgroundColor: 'rgba(39, 174, 96, 0.8)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: { display: true, text: 'Сравнение производительности запросов (EXPLAIN ANALYZE)', font: { size: 16, weight: 'bold' } }
+                },
+                scales: {
+                    y: { 
+                        type: 'logarithmic',
+                        title: { display: true, text: 'Значение (логарифмическая шкала)' }
+                    },
+                    x: { title: { display: true, text: 'Метрики производительности' } }
+                }
+            }
+        });
+    </script>
+</body>
+</html>
